@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routers.auth import authRouter
 from app.routers.analyzer import analyzerRouter
 from app.routers.job_vacancy import jobVacancyRouter
+from app.routers.candidates import candidatesRouter
 from dotenv import load_dotenv
 import os
 
@@ -30,4 +31,5 @@ app.include_router(analyzerRouter)
 #Job vacancies
 app.include_router(jobVacancyRouter)
     
-
+#Candidates
+app.include_router(candidatesRouter)
