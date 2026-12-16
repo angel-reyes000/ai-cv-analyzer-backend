@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header
 from app.database.db import get_db
 from sqlalchemy.orm import Session
 from app.schemas import AuthUser
@@ -104,3 +104,23 @@ def login (dataUser: AuthUser, db: Session = Depends(get_db)):
     except Exception as e:
         print(f"Error in login: {str(e)}")
         raise HTTPException(status_code=400, detail="Invalid Password.")
+
+def authUser (authorization: str = Header()):
+    try:
+
+        token = authorization.removeprefix("Bearer ").strip()
+
+        if not token:
+            raise HTTPException(status_code=400, detail="Error auth user")
+
+        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+
+        return payload
+
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(400, "Session closed.")
+    except jwt.InvalidTOkenError:
+        raise HTTPException(400, "Invalid Access.")
+    except Exception as e:
+        print("Error in authUser: ", str(e))
+        raise HTTPException(status_code=400, detail="Error auth user")
