@@ -8,6 +8,7 @@ from app.database.db import get_db
 from sqlalchemy.orm import Session
 from app.routers.auth import authUser
 from typing import Annotated
+from app.schemas import Candidate
 from dotenv import load_dotenv
 import os
 import json
@@ -21,32 +22,13 @@ analyzerRouter = APIRouter(prefix="/analyzer", tags=["analyzer"])
 prompt_template = ChatPromptTemplate.from_messages([
     ("system", "Tienes esta vacante: {vacancy}"),
     ("human", """
-        Estos son datos del candidato: {dataCandidate} \n 
-        En base a la informacion del candidato, completa el siguiente json y solamente retorna eso: \n
-        {{
-            "name": <replazar>,
-            "last_name": <replazar>,
-            "status": "new",
-            "role": <replazar>,
-            "time_experience": <replazar> years/months,
-            "compability": <remplazar por el nivel de compatibilidad entre la vacante y este perfil (entero)>,
-            "job_vacancy_id": <remplazar por el de la vacante (entero)>,
-            "experience": <replazar en forma de lista de objetos, cada objeto con: 
-                {{  
-                    'title': <titulo de la experiencia>,
-                    'start_year': <año de inicio>,
-                    'end_year': <año final>,
-                    'description': <replazar en forma de lista>
-                }}
-            >
-            "saved": false,
-            "technical_skills": <replazar en forma de lista>,
-            "certifications": <replazar en forma de lista>,
-            "languages": <replazar en forma de lista>,
-            "specific_knowledges": <replazar en forma de lista>,
-            "location": <replazar>,
-            "user_id": {user_id}
-        }}
+        Estos son datos del candidato: {dataCandidate}\n 
+        En base a la informacion del candidato, rellena el formato dado. 
+        Id de usuario: {user_id}\n
+        Reglas:
+         - No inventes datos, si no existe, marcalo como 'na' o un 0 si es int.
+         - Copia exactamente la informacion del candidato como el la escribio.
+         - No mezcles informacion.
     """)
 ])
 
@@ -54,6 +36,7 @@ prompt_template = ChatPromptTemplate.from_messages([
 async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile], db: Session = Depends(get_db), dataUser = Depends(authUser)):
     try:
         llm = init_chat_model("deepseek-flash", temperature=0)
+        structured_output_llm = llm.with_structured_output(Candidate)
 
         list_candidates = []
 
@@ -62,22 +45,19 @@ async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile]
             blob = Blob.from_data(content, path=f.filename)
             pages = PyPDFParser().parse(blob)
 
+            dataCandidate = ""
             for p in pages:
-                text = p.page_content
+                dataCandidate += p.page_content
 
-                chain = prompt_template | llm
-                
-                response = chain.invoke({"vacancy": data, "dataCandidate": text, "user_id": dataUser["id"]})
-                print("RESPONSE FROM LLM: ", response.content)
+            chain = prompt_template | structured_output_llm
+            
+            response = chain.invoke({"vacancy": data, "dataCandidate": dataCandidate, "user_id": dataUser["id"]})
+            print("RESPONSE FROM LLM: ", response)
 
-                json_data = json.loads(response.content)
-
-                list_candidates.append(json_data)
+            list_candidates.append(response)
 
         postCandidates(db, list_candidates)
         db.commit()
-
-        print("LIST_CANDIDATES: ", list_candidates)
 
         return list_candidates
 
