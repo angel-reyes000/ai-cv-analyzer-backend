@@ -24,8 +24,10 @@ CREATE TABLE job_vacancy (
 	education_level VARCHAR(30) NOT NULL,
 	required_skills TEXT NOT NULL,
 	lenguages VARCHAR(100) NOT NULL,
-	description TEXT NOT NULL
-)
+	description TEXT NOT NULL,
+	user_id INT NOT NULL,
+	FOREIGN KEY (user_id) REFERENCES users(id)
+);
 
 CREATE TABLE candidates (
 	id SERIAL PRIMARY KEY,
@@ -33,18 +35,22 @@ CREATE TABLE candidates (
 	last_name VARCHAR(50) NOT NULL,
 	status VARCHAR(20) NOT NULL, 
 	role VARCHAR(50) NOT NULL, 
-	time_experience VARCHAR(30) NOT NULL, 
+	time_experience TEXT NOT NULL, 
 	compability INTEGER NOT NULL, 
-	job_vacancy_id INTEGER NOT NULL, 
+	job_vacancy_id INTEGER, 
 	saved BOOLEAN NOT NULL DEFAULT FALSE, 
 	experience JSONB NOT NULL,
 	technical_skills TEXT[] NOT NULL, 
 	certifications TEXT[] NOT NULL, 
-	languages TEXT[] NOT NULL, 
-	specific_knowledges TEXT[] NOT NULL, 
+	specific_knowledges TEXT[] NOT NULL,
+	education JSONB NOT NULL,
+	languages JSONB NOT NULL,
 	location VARCHAR(100) NOT NULL, 
+	contact JSONB NOT NULL,
+	note TEXT,
 	user_id INTEGER NOT NULL,
 	updated_at DATE NOT NULL DEFAULT CURRENT_DATE,
+	file_hash CHAR(64), -- SHA-256 del PDF (ver 002_candidates_file_hash.sql)
 	FOREIGN KEY (user_id) REFERENCES users(id),
 	FOREIGN KEY (job_vacancy_id) REFERENCES job_vacancy(id)
 );

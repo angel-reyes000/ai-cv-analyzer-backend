@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
+from typing import Annotated
 from app.database.db import get_db
 from app.routers.auth import authUser
 from sqlalchemy.orm import Session
@@ -30,7 +31,10 @@ def getCandidates(db: Session = Depends(get_db), authUser = Depends(authUser)):
         print(f"Error in getCandidates: {str(e)}")
         raise HTTPException(status_code=400, detail="Error to get candidates.")    
 
-def postCandidates(db: Session, list_candidates):    
+def postCandidates(db: Session, list_candidates, file_hashes = None):
+    # file_hashes: SHA-256 de cada PDF (mismo orden que list_candidates), evita CVs repetidos.
+    file_hashes = file_hashes or [None] * len(list_candidates)
+
     query = """INSERT INTO candidates (
                     name, 
                     last_name, 
@@ -48,7 +52,8 @@ def postCandidates(db: Session, list_candidates):
                     languages,
                     location, 
                     contact,
-                    user_id
+                    user_id,
+                    file_hash
                 )
                 VALUES (
                     :name, 
@@ -67,12 +72,15 @@ def postCandidates(db: Session, list_candidates):
                     :languages,
                     :location, 
                     :contact,
-                    :user_id
+                    :user_id,
+                    :file_hash
                 )
                 RETURNING *;
             """
 
-    for candidate in list_candidates:
+    inserted = []
+
+    for candidate, file_hash in zip(list_candidates, file_hashes):
         values = {
             "name": candidate.name,
             "last_name": candidate.last_name,
@@ -92,20 +100,30 @@ def postCandidates(db: Session, list_candidates):
             "location": candidate.location,
             "contact": json.dumps([e.model_dump() for e in candidate.contact], ensure_ascii=False),
             "user_id": candidate.user_id,
+            "file_hash": file_hash,
         }
 
-        db.execute(text(query), values)
+        response = db.execute(text(query), values)
+        inserted.append(response.mappings().first())
+
+    return inserted
 
 @candidatesRouter.put("/updateCandidate")
 def updateCandidate(candidate: UpdateCandidate, db: Session = Depends(get_db), dataUser = Depends(authUser)):
     try:
+        # El status debe existir en el catalogo de la tabla status.
+        statusExists = db.execute(text("SELECT 1 FROM status WHERE status = :status"), {"status": candidate.status}).first()
+
+        if not statusExists:
+            raise HTTPException(status_code=400, detail="Invalid status.")
+
         query = """
             UPDATE candidates
             SET status = :status,
-            saved = :saved,            
+            saved = :saved,
             note = :note,
             updated_at = :updated_at
-            WHERE id = :id
+            WHERE id = :id AND user_id = :user_id
             RETURNING *;
         """
 
@@ -115,30 +133,91 @@ def updateCandidate(candidate: UpdateCandidate, db: Session = Depends(get_db), d
             "id": candidate.id, 
             "status": candidate.status, 
             "saved": candidate.saved, 
-            "note": candidate.note, 
-            "updated_at": updated_at
+            "note": candidate.note,
+            "updated_at": updated_at,
+            "user_id": dataUser["id"]
         }
         print("VALUES UPDATE: ", values)
 
         response = db.execute(text(query), values)
-        db.commit()
 
         data = response.mappings().first()
         print("UPDATE CANDIDATE: ", data)
 
+        if not data:
+            db.rollback()
+            raise HTTPException(status_code=404, detail="Candidate not found.")
+
+        db.commit()
+
         return data
 
+    except HTTPException:
+        raise
     except Exception as e:
+        db.rollback()
         print(f"Error in updateCandidate: {str(e)}")
         raise HTTPException(status_code=400, detail="Error to update candidate.")
+
+@candidatesRouter.delete("/deleteCandidate/{id}")
+def deleteCandidate(id: Annotated[int, Path(gt=0)], db: Session = Depends(get_db), dataUser = Depends(authUser)):
+    try:
+        query = """
+            DELETE FROM candidates
+            WHERE id = :id AND user_id = :user_id
+            RETURNING id;
+        """
+
+        values = {"id": id, "user_id": dataUser["id"]}
+
+        response = db.execute(text(query), values)
+
+        data = response.mappings().first()
+
+        if not data:
+            db.rollback()
+            raise HTTPException(status_code=404, detail="Candidate not found.")
+
+        db.commit()
+
+        return data
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        print(f"Error in deleteCandidate: {str(e)}")
+        raise HTTPException(status_code=400, detail="Error to delete candidate.")
 
 @candidatesRouter.get("/getSavedCandidates")
 def getSavedCandidates(db: Session = Depends(get_db), authUser = Depends(authUser)):
     try:
 
         query = """
-            SELECT * FROM candidates
-            WHERE user_id = :user_id AND saved = true;
+            SELECT c.id,
+                c.name,
+                c.last_name,
+                c.status,
+                c.role,
+                c.time_experience,
+                c.compability,
+                c.job_vacancy_id,
+                c.saved,
+                c.experience,
+                c.technical_skills,
+                c.certifications,
+                c.specific_knowledges,
+                c.education,
+                c.languages,
+                c.location,
+                c.contact,
+                c.note,
+                c.user_id,
+                c.updated_at, 
+                j.title                
+            FROM candidates c
+            LEFT JOIN job_vacancy j ON c.job_vacancy_id = j.id
+            WHERE c.user_id = :user_id AND c.saved = true;
         """
 
         value = {"user_id": authUser["id"]}
