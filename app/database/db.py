@@ -21,6 +21,9 @@ def get_db ():
         get_session = session()
         print("Runnig session. ✅")
         yield get_session
+    except HTTPException:
+        # Errores propios de los endpoints (validaciones, 404...): se respetan su status y mensaje.
+        raise
     except Exception as e:
         print("Error in db_connection: ", str(e))
         raise HTTPException(status_code=400, detail="Error connection to database")
