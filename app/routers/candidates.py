@@ -31,8 +31,9 @@ def getCandidates(db: Session = Depends(get_db), authUser = Depends(authUser)):
         print(f"Error in getCandidates: {str(e)}")
         raise HTTPException(status_code=400, detail="Error to get candidates.")    
 
-def postCandidates(db: Session, list_candidates, file_hashes = None):
+def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_accepted_at = None):
     # file_hashes: SHA-256 de cada PDF (mismo orden que list_candidates), evita CVs repetidos.
+    # privacy_accepted_at: cuando se confirmo el aviso de privacidad de estos candidatos.
     file_hashes = file_hashes or [None] * len(list_candidates)
 
     query = """INSERT INTO candidates (
@@ -53,7 +54,8 @@ def postCandidates(db: Session, list_candidates, file_hashes = None):
                     location, 
                     contact,
                     user_id,
-                    file_hash
+                    file_hash,
+                    privacy_accepted_at
                 )
                 VALUES (
                     :name, 
@@ -73,7 +75,8 @@ def postCandidates(db: Session, list_candidates, file_hashes = None):
                     :location, 
                     :contact,
                     :user_id,
-                    :file_hash
+                    :file_hash,
+                    :privacy_accepted_at
                 )
                 RETURNING *;
             """
@@ -101,6 +104,7 @@ def postCandidates(db: Session, list_candidates, file_hashes = None):
             "contact": json.dumps([e.model_dump() for e in candidate.contact], ensure_ascii=False),
             "user_id": candidate.user_id,
             "file_hash": file_hash,
+            "privacy_accepted_at": privacy_accepted_at,
         }
 
         response = db.execute(text(query), values)

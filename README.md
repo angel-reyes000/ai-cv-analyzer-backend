@@ -22,6 +22,7 @@ app/
     db.py               # Engine + get_db() (dependencia de sesión)
     001_tables.sql      # DDL de las tablas
     002_candidates_file_hash.sql  # Migración: hash del PDF para evitar CVs repetidos
+    003_candidates_privacy_accepted_at.sql  # Migración: fecha en que se confirmó el aviso de privacidad
   routers/
     users.py            # /users
     auth.py             # /auth  + dependencia authUser (valida el JWT)
@@ -49,7 +50,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Base de datos: ejecutar `app/database/001_tables.sql` y después `app/database/002_candidates_file_hash.sql`. Insertar los estados:
+Base de datos: ejecutar en orden `app/database/001_tables.sql`, `app/database/002_candidates_file_hash.sql` y `app/database/003_candidates_privacy_accepted_at.sql`. Insertar los estados:
 
 ```sql
 INSERT INTO status (status) VALUES ('new'), ('contacted'), ('interview'), ('offer'), ('discard');
@@ -66,7 +67,7 @@ Todos excepto `/users/getUser`, `/auth/login` y `/auth/postPassword` requieren `
 | GET | `/users/getUser?email=` | Devuelve `email` y `new_password` (para saber si el usuario debe crear contraseña) |
 | POST | `/auth/postPassword` | Define la contraseña inicial (`{email, password}`) |
 | POST | `/auth/login` | Devuelve el JWT (expira en 2 h) |
-| POST | `/analyzer/uploadDocuments` | `multipart/form-data`: `data` (vacante en JSON) + `files[]` (PDFs). Valida que sean PDF y que no estén repetidos, analiza cada CV y guarda los candidatos |
+| POST | `/analyzer/uploadDocuments` | `multipart/form-data`: `data` (vacante en JSON) + `files[]` (PDFs) + `privacy_accepted` (debe ser `true`: los candidatos aceptaron el aviso de privacidad; la fecha se guarda en `candidates.privacy_accepted_at`). Valida que sean PDF y que no estén repetidos, analiza cada CV y guarda los candidatos |
 | GET | `/candidates/getCandidates` | Candidatos del usuario |
 | GET | `/candidates/getSavedCandidates` | Candidatos guardados (`saved = true`) con el título de la vacante |
 | PUT | `/candidates/updateCandidate` | Actualiza `status`, `saved` y `note` |
