@@ -16,6 +16,24 @@ class AuthUser(BaseModel):
     email: str = Field(min_length=1, max_length=50)  # users.email VARCHAR(50)
     password: str | None = Field(default=None, max_length=72)  # limite de bcrypt
 
+class Experience(BaseModel):
+    title: str
+    start_year: str = Field(description="Año y/o meses")
+    end_year: str = Field(description="Año y/o meses")
+    description: list[str]
+
+class Education(BaseModel):
+    title: str
+    description: str
+
+class Languages(BaseModel):
+    language: str
+    level: str
+
+class Contact(BaseModel):
+    type_contact: str
+    data_contact: str
+
 class Candidate(BaseModel):
     name: str
     last_name: str
@@ -50,24 +68,6 @@ class Candidate(BaseModel):
     @classmethod
     def clip_100(cls, value):
         return clip(value, 100)
-
-class Experience(BaseModel):
-    title: str
-    start_year: str = Field(description="Año y/o meses")
-    end_year: str = Field(description="Año y/o meses")
-    description: list[str]
-
-class Education(BaseModel):
-    title: str
-    description: str
-
-class Languages(BaseModel):
-    language: str
-    level: str
-
-class Contact(BaseModel):
-    type_contact: str
-    data_contact: str
 
 class UpdateCandidate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
