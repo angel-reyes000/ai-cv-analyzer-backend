@@ -11,6 +11,7 @@ from typing import Annotated
 from app.schemas import Candidate
 from dotenv import load_dotenv
 from sqlalchemy import text
+from datetime import datetime, timezone
 import hashlib
 import os
 import json
@@ -86,8 +87,14 @@ async def validateDocuments(files: list[UploadFile], db: Session, user_id: int):
     return documents
 
 @analyzerRouter.post("/uploadDocuments")
-async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile], db: Session = Depends(get_db), dataUser = Depends(authUser)):
+async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile], privacy_accepted: Annotated[bool, Form()] = False, db: Session = Depends(get_db), dataUser = Depends(authUser)):
     try:
+        # Sin el aviso de privacidad aceptado no se lee ningun CV ni se envia al LLM.
+        if not privacy_accepted:
+            raise HTTPException(status_code=400, detail=["Confirm that the candidates accepted the privacy notice."])
+
+        privacy_accepted_at = datetime.now(timezone.utc)
+
         # Valida todos los archivos antes de llamar al LLM.
         documents = await validateDocuments(files, db, dataUser["id"])
 
@@ -115,7 +122,7 @@ async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile]
             list_candidates.append(response)
 
         # Devuelve las filas insertadas (con id) para poder editarlas/borrarlas desde el frontend.
-        inserted_candidates = postCandidates(db, list_candidates, [file_hash for _, _, file_hash in documents])
+        inserted_candidates = postCandidates(db, list_candidates, [file_hash for _, _, file_hash in documents], privacy_accepted_at)
         db.commit()
 
         return inserted_candidates

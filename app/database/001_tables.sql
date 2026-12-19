@@ -51,6 +51,7 @@ CREATE TABLE candidates (
 	user_id INTEGER NOT NULL,
 	updated_at DATE NOT NULL DEFAULT CURRENT_DATE,
 	file_hash CHAR(64), -- SHA-256 del PDF (ver 002_candidates_file_hash.sql)
+	privacy_accepted_at TIMESTAMPTZ, -- cuando se confirmo el aviso de privacidad (ver 003_candidates_privacy_accepted_at.sql)
 	FOREIGN KEY (user_id) REFERENCES users(id),
 	FOREIGN KEY (job_vacancy_id) REFERENCES job_vacancy(id)
 );

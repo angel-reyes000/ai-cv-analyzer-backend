@@ -20,11 +20,12 @@ API FastAPI que recibe CVs en PDF, extrae su texto con `PyPDFParser`, le pide a 
 
 - DDL en `app/database/001_tables.sql`; migraciones incrementales numeradas (`002_...sql`). Tablas: `users`, `status`, `job_vacancy`, `candidates`.
 - `candidates.file_hash` (SHA-256 del PDF) + índice único `(user_id, file_hash)` impiden subir el mismo CV dos veces por usuario.
+- `candidates.privacy_accepted_at`: fecha y hora (UTC) en que se confirmó el aviso de privacidad al analizar el CV; `NULL` en los candidatos anteriores a la migración `003`.
 - Las validaciones de `app/schemas.py` (longitudes, obligatorios, rangos) reflejan estas tablas. Mantenerlas sincronizadas con el SQL y con `app/validations.ts` del frontend.
 
 ## Flujo de análisis (`/analyzer/uploadDocuments`)
 
-1. Lee todos los archivos y valida: extensión `.pdf`, content-type PDF, firma `%PDF-`, no vacíos, sin duplicados en la petición ni ya guardados (por hash). Si algo falla responde 400 con el motivo **antes** de llamar al LLM.
+1. Exige `privacy_accepted = true` (check del aviso de privacidad en el frontend); si no, 400 sin leer los archivos. Después lee todos los archivos y valida: extensión `.pdf`, content-type PDF, firma `%PDF-`, no vacíos, sin duplicados en la petición ni ya guardados (por hash). Si algo falla responde 400 con el motivo **antes** de llamar al LLM.
 2. Por cada PDF: texto → LLM (`with_structured_output(Candidate)`) → candidato.
 3. `postCandidates` inserta todos y devuelve las filas insertadas (con `id`); el commit es único al final (rollback si falla cualquiera).
 
