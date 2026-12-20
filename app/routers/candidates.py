@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from typing import Annotated
 from app.database.db import get_db
 from app.routers.auth import authUser
@@ -10,12 +10,20 @@ from datetime import datetime
 
 candidatesRouter = APIRouter(prefix="/candidates", tags=["candidates"])
 
+# Todas las columnas de candidates menos cv_file: el PDF es binario (no se puede devolver en JSON)
+# y solo se lee en getCandidateCv.
+CANDIDATE_COLUMNS = """
+    id, name, last_name, status, role, time_experience, compability, job_vacancy_id, saved,
+    experience, technical_skills, certifications, specific_knowledges, education, languages,
+    location, contact, note, user_id, updated_at, file_hash, privacy_accepted_at
+"""
+
 @candidatesRouter.get("/getCandidates")
 def getCandidates(db: Session = Depends(get_db), authUser = Depends(authUser)):
     try:
 
-        query = """
-            SELECT * FROM candidates
+        query = f"""
+            SELECT {CANDIDATE_COLUMNS} FROM candidates
             WHERE user_id = :user_id
         """
 
@@ -31,12 +39,43 @@ def getCandidates(db: Session = Depends(get_db), authUser = Depends(authUser)):
         print(f"Error in getCandidates: {str(e)}")
         raise HTTPException(status_code=400, detail="Error to get candidates.")    
 
-def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_accepted_at = None):
+@candidatesRouter.get("/getCandidateCv/{id}")
+def getCandidateCv(id: Annotated[int, Path(gt=0)], db: Session = Depends(get_db), dataUser = Depends(authUser)):
+    try:
+        query = """
+            SELECT cv_file FROM candidates
+            WHERE id = :id AND user_id = :user_id;
+        """
+
+        values = {"id": id, "user_id": dataUser["id"]}
+
+        response = db.execute(text(query), values)
+
+        data = response.mappings().first()
+
+        if not data:
+            raise HTTPException(status_code=404, detail="Candidate not found.")
+
+        # Los candidatos analizados antes de existir cv_file no tienen el PDF guardado.
+        if not data["cv_file"]:
+            raise HTTPException(status_code=404, detail="The original CV of this candidate is not available.")
+
+        return Response(content=bytes(data["cv_file"]), media_type="application/pdf")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error in getCandidateCv: {str(e)}")
+        raise HTTPException(status_code=400, detail="Error to get the original CV.")
+
+def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_accepted_at = None, cv_files = None):
     # file_hashes: SHA-256 de cada PDF (mismo orden que list_candidates), evita CVs repetidos.
     # privacy_accepted_at: cuando se confirmo el aviso de privacidad de estos candidatos.
+    # cv_files: contenido (bytes) de cada PDF original (mismo orden que list_candidates).
     file_hashes = file_hashes or [None] * len(list_candidates)
+    cv_files = cv_files or [None] * len(list_candidates)
 
-    query = """INSERT INTO candidates (
+    query = f"""INSERT INTO candidates (
                     name, 
                     last_name, 
                     status, 
@@ -55,7 +94,8 @@ def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_acc
                     contact,
                     user_id,
                     file_hash,
-                    privacy_accepted_at
+                    privacy_accepted_at,
+                    cv_file
                 )
                 VALUES (
                     :name, 
@@ -76,14 +116,15 @@ def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_acc
                     :contact,
                     :user_id,
                     :file_hash,
-                    :privacy_accepted_at
+                    :privacy_accepted_at,
+                    :cv_file
                 )
-                RETURNING *;
+                RETURNING {CANDIDATE_COLUMNS};
             """
 
     inserted = []
 
-    for candidate, file_hash in zip(list_candidates, file_hashes):
+    for candidate, file_hash, cv_file in zip(list_candidates, file_hashes, cv_files):
         values = {
             "name": candidate.name,
             "last_name": candidate.last_name,
@@ -105,6 +146,7 @@ def postCandidates(db: Session, list_candidates, file_hashes = None, privacy_acc
             "user_id": candidate.user_id,
             "file_hash": file_hash,
             "privacy_accepted_at": privacy_accepted_at,
+            "cv_file": cv_file,
         }
 
         response = db.execute(text(query), values)
@@ -121,14 +163,14 @@ def updateCandidate(candidate: UpdateCandidate, db: Session = Depends(get_db), d
         if not statusExists:
             raise HTTPException(status_code=400, detail="Invalid status.")
 
-        query = """
+        query = f"""
             UPDATE candidates
             SET status = :status,
             saved = :saved,
             note = :note,
             updated_at = :updated_at
             WHERE id = :id AND user_id = :user_id
-            RETURNING *;
+            RETURNING {CANDIDATE_COLUMNS};
         """
 
         updated_at = datetime.now()

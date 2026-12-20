@@ -122,7 +122,7 @@ async def uploadDocuments (data: Annotated[str, Form()], files: list[UploadFile]
             list_candidates.append(response)
 
         # Devuelve las filas insertadas (con id) para poder editarlas/borrarlas desde el frontend.
-        inserted_candidates = postCandidates(db, list_candidates, [file_hash for _, _, file_hash in documents], privacy_accepted_at)
+        inserted_candidates = postCandidates(db, list_candidates, [file_hash for _, _, file_hash in documents], privacy_accepted_at, [content for _, content, _ in documents])
         db.commit()
 
         return inserted_candidates
